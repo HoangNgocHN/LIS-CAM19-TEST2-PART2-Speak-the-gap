@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Speak-the-Gap - Northsea Lifeboat</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<div class="topnav">
+  <a href="index.html">Home</a>
+  <a href="speak-gap.html" class="active">Speak-the-Gap</a>
+</div>
+
+<h1>Speak-the-Gap</h1>
+<div class="subtitle">Pronounce the missing word to advance. 25 vocabulary items - Nouns, Adjectives, Verbs.</div>
+
+<div class="card">
+  <p>The system reads each sentence and pauses at the blank. <b>Pick an option in your head, then click Mic and say it aloud.</b> Say the word correctly to move to the next sentence.</p>
+  <div class="progress" id="gapProgress"></div>
+  <div id="typeBadgeWrap"></div>
+  <div class="gap-sentence" id="gapSentence"></div>
+
+  <div class="options-grid" id="optionsGrid"></div>
+
+  <div class="controls">
+    <button class="btn-primary" onclick="playGapSentence()">Replay sentence</button>
+    <button onclick="playReferenceWord()">Play reference word</button>
+    <button class="btn-mic" id="gapMic" onclick="gapListen()">Mic - Speak</button>
+    <button onclick="skipGap()">Skip</button>
+    <button onclick="resetGap()">Reset</button>
+  </div>
+
+  <div id="gapStatus" class="status info">Click "Replay sentence" to start.</div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/speech.js"></script>
+<script>
+let gapIdx = 0;
+let currentOptions = [];
+
+function setStatus(msg, type) {
+  const el = document.getElementById('gapStatus');
+  el.textContent = msg;
+  el.className = 'status ' + (type || 'info');
+}
+
+function renderGap() {
+  document.getElementById('gapProgress').textContent = 'Vocab ' + Math.min(gapIdx+1, GAPS.length) + ' / ' + GAPS.length;
+  const badgeWrap = document.getElementById('typeBadgeWrap');
+  const optionsWrap = document.getElementById('optionsGrid');
+
+  if (gapIdx >= GAPS.length) {
+    badgeWrap.innerHTML = '';
+    optionsWrap.innerHTML = '';
+    document.getElementById('gapSentence').innerHTML = '<b>Completed!</b> You have pronounced all ' + GAPS.length + ' vocabulary items.';
+    return;
+  }
+
+  const g = GAPS[gapIdx];
+  badgeWrap.innerHTML = '<span class="type-badge ' + g.type + '">' + g.type + '</span>';
+  document.getElementById('gapSentence').innerHTML = g.before + ' <span class="gap-blank">______</span> ' + g.after;
+
+  // Build MCQ options
+  currentOptions = buildOptions(g);
+  const letters = ['A', 'B', 'C', 'D'];
+  optionsWrap.innerHTML = currentOptions.map((opt, i) =>
+    '<div class="option-item" data-opt="' + opt + '"><span class="opt-letter">' + letters[i] + '</span><span class="opt-text">' + opt + '</span></div>'
+  ).join('');
+}
+
+function playGapSentence() {
+  if (gapIdx >= GAPS.length) return;
+  const g = GAPS[gapIdx];
+  speak(g.before + '... ' + g.after, 0.85);
+  setStatus('Listening to sentence... pick an option in your head, then click Mic.', 'info');
+}
+
+function playReferenceWord() {
+  if (gapIdx >= GAPS.length) return;
+  const g = GAPS[gapIdx];
+  speak(g.answer, 0.8);
+  setStatus('Reference: "' + g.answer + '"', 'info');
+}
+
+function gapListen() {
+  if (gapIdx >= GAPS.length) return;
+  if (!isSpeechSupported()) {
+    setStatus('Speech recognition not supported. Please use Chrome or Edge.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('gapMic');
+  btn.classList.add('listening');
+  btn.textContent = 'Listening...';
+  setStatus('Say the missing word now...', 'info');
+
+  listen(
+    function(alts) {
+      const g = GAPS[gapIdx];
+      const hit = alts.some(a => matches(a, g.answer, g.alt || []));
+      const heard = alts[0] || '(nothing detected)';
+
+      // Highlight options
+      document.querySelectorAll('#optionsGrid .option-item').forEach(el => {
+        const opt = el.dataset.opt;
+        if (opt === g.answer) el.classList.add('option-correct');
+        if (!hit && alts.some(a => matches(a, opt))) el.classList.add('option-spoken-wrong');
+      });
+
+      if (hit) {
+        setStatus('Correct! "' + g.answer + '". Moving to next...', 'success');
+        setTimeout(() => {
+          gapIdx++;
+          renderGap();
+          if (gapIdx < GAPS.length) playGapSentence();
+        }, 1500);
+      } else {
+        setStatus('I heard: "' + heard + '" - not quite. Try again or Skip.', 'error');
+      }
+    },
+    function(err) { setStatus('Mic error: ' + err, 'error'); },
+    function() {
+      const btn = document.getElementById('gapMic');
+      btn.classList.remove('listening');
+      btn.textContent = 'Mic - Speak';
+    }
+  );
+}
+
+function skipGap() {
+  if (gapIdx >= GAPS.length) return;
+  setStatus('Skipped. Answer: "' + GAPS[gapIdx].answer + '"', 'info');
+  gapIdx++;
+  setTimeout(() => { renderGap(); if (gapIdx < GAPS.length) playGapSentence(); }, 1500);
+}
+
+function resetGap() {
+  gapIdx = 0;
+  renderGap();
+  setStatus('Reset. Click "Replay sentence" to start.', 'info');
+}
+
+renderGap();
+</script>
+</body>
+</html>
